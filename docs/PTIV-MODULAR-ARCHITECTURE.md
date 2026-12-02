@@ -79,3 +79,22 @@ A = native/standard multi-output route; B = supported brand-specific group as a 
 
 ### Parallel tasks and gates
 Existing coordinator: assign one owner each for source/license and model matrix, read-only Onyx baseline/protocol observation, standard LAN transport simulation, acoustic optimizer/fixtures, and shared adapter contract/UI. Prefer lightweight existing local AI for research and test generation only when resources and ownership verified; no new worker infrastructure or conflict with NAS emergency. Deliver actual evidence, model/firmware, source links, capability yes/no/unknown, packet observations sanitized, test results, gaps and next step to #58. Start with native pair and two independently hosted controllable outputs where possible; compare measured acoustic response before/after, reject unstable routes and roll back regressions. No physical work or implementation claimed until receipts; no public release without owner approval.
+
+## Owned hardware lab inventory — owner-reported Dec 2
+Owner confirms original Antigravity speaker interoperability project predates acquisition of the two Onyx Studio 8 units; they were bought specifically to investigate native calibration and cooperative playback. This strengthens the search criterion: find older project history/workspace/commit BEFORE acquisition, not only recent PTIV Source Mesh or Onyx mentions. Acquisition date and original project name unknown. Search existing Antigravity master inventory and NVIDIA RTX/QUAD project indexes using older terms: universal Bluetooth speaker, multi-output audio, party speaker, speaker bridge, cross-brand pairing, audio synchronization, distributed DSP and speaker control. No new implementation until existing work is reconciled; no broad scans during NAS recovery.
+
+Reported on-premise equipment (not independently enumerated):
+| Lab ID range | Brand/family | Count | Exact model | Initial role |
+| --- | --- | ---: | --- | --- |
+| HK-01–02 | Harman Kardon | 2 | Onyx Studio 8 | native pair/calibration reference |
+| BARREL-01–02 | "SDK barrels" (owner wording; possible transcription, do not assume TDK) | 2 | unknown | legacy/mixed output candidate |
+| JBL-01 | JBL | 1 | PartyBox family, exact model unknown | native group/protocol comparison |
+| KL-01–02 | Klipsch | 2 | different models, unknown | heterogeneous/unsupported-app comparison |
+| JVC-01 | JVC | 1 | unknown | generic output fallback |
+| SONY-01–02 | Sony | 2 | unknown | same-brand compatibility comparison |
+| PH-01–02 | Philips | 2 | unknown | legacy/standard route comparison |
+| MON-01–03 | Monster | at least 3 | three different models, unknown | within-brand cross-generation comparison |
+
+15 minimum reported speakers if two barrel units and one unit per Monster model; exact model/quantity and availability subject to owner confirmation. No serial numbers, device MACs, private credentials or location precision in public repository. Do not infer protocol, app, microphone accessibility, codec, AUX, stereo mode, power/battery, firmware or independent controls from brand alone. Record model labels and native supported capabilities before research; assign short pseudonymous lab IDs and per-unit firmware, routes, supported control and measurement evidence in private lab records. No purchases required for initial tests.
+
+Test progression: single Onyx then native pair, independent controllable host outputs; then Onyx + PartyBox (different HARMAN protocols are possible), two different Klipsch or Monster models without assumed shared software, Sony pair, then other legacy units one at a time. Use native pairing where available, standard host routes or independently networked phone/PC bridges otherwise; no firmware changes, credential bypass, uncontrolled gain, automatic microphone use or unapproved installs. Verify acoustic and timing results at multiple positions versus level-matched baseline, holdout measurement and rollback. Separate actual audio output, independently controllable DSP, synchronized group membership and verified calibration. Expand to mixed-brand group only after small pilot passes. Universal architecture must retain basic audio fallback for otherwise unsupported models. No hardware tests or earlier project recovery claimed by this inventory update.
