@@ -1,1 +1,26 @@
-const CACHE='ptiv-walkman-app-v7-cactus-private-import';const ASSETS=['./','./index.html','./manifest.webmanifest','./ptiv-catalog.json','./icon.svg','./icon-192.png','./icon-512.png','./focus-ui.js','./focus-ui.css','./progressive-lyrics.js','./cactus-candidates.js','./cactus-import-ui.js'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;const p=new URL(e.request.url).pathname;const shell=e.request.mode==='navigate'||p.endsWith('/index.html');if(shell){e.respondWith(fetch(e.request).then(response=>{if(response.ok){const clone=response.clone();caches.open(CACHE).then(c=>c.put(e.request,clone)).catch(()=>{})}return response}).catch(()=>caches.match(e.request).then(hit=>hit||caches.match('./index.html'))));return}e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request).then(response=>{if(response.ok){const clone=response.clone();caches.open(CACHE).then(c=>c.put(e.request,clone)).catch(()=>{})}return response})))})
+// Scope cache ownership to this installation. Leave ambiguous legacy caches untouched.
+const PREFIX='ptiv-walkman:'+self.registration.scope+':';
+const CACHE=PREFIX+'v8-isolation';
+const ASSETS=['./','./index.html','./manifest.webmanifest','./ptiv-catalog.json','./icon.svg','./icon-192.png','./icon-512.png','./focus-ui.js','./focus-ui.css','./progressive-lyrics.js','./cactus-candidates.js','./cactus-import-ui.js'];
+const scope=new URL(self.registration.scope);
+const shell=new URL('./index.html',scope).href;
+const allowed=new Set(ASSETS.map(p=>new URL(p,scope).href));
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{
+ const r=e.request;
+ if(r.method!=='GET')return;
+ const u=new URL(r.url);
+ if(u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname))return;
+ const isShell=r.mode==='navigate'&&(u.pathname===scope.pathname||u.pathname===new URL(shell).pathname);
+ if(!isShell&&(r.mode==='navigate'||!allowed.has(u.href)))return;
+ e.respondWith((async()=>{
+  const c=await caches.open(CACHE),key=isShell?shell:u.href;
+  const hit=await c.match(key);
+  if(hit)return hit;
+  const response=await fetch(r);
+  if(response.ok)await c.put(key,response.clone()).catch(()=>{});
+  return response;
+ })());
+});
+// Release process: bump CACHE version whenever bundled assets change.
