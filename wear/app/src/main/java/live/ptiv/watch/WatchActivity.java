@@ -24,6 +24,10 @@ import java.text.Normalizer;
 public final class WatchActivity extends Activity {
     private static final int PERMISSION_MEDIA = 351;
     private static final int PICK_LRC = 352;
+    private static final int PICK_PLAYLIST = 353;
+    private static final String HANUKKAH = "PTIV — Hanukkah Circus & Lights";
+    private final LinkedHashMap<String,ArrayList<CatalogRow>> playlists = new LinkedHashMap<>();
+    private String selectedPlaylist = "";
     private static final int LIME = Color.rgb(195,247,113);
     private static final int MUTED = Color.rgb(180,202,193);
     private PlaybackService player;
@@ -74,7 +78,7 @@ public final class WatchActivity extends Activity {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             player = ((PlaybackService.LocalBinder) binder).getService();
             connected = true;
-            if (!songs.isEmpty()) player.setQueue(songs);
+            if (!songs.isEmpty()) restoreQueue();
             updatePlaybackDisplay();
             renderSongList();
         }
@@ -235,6 +239,8 @@ public final class WatchActivity extends Activity {
         root.addView(libraryText);
         Button refresh = button("↻ Scan on-watch music",v->requestOrScanAudio());
         root.addView(refresh);
+        root.addView(button("Playlists",v->showPlaylists()),new LinearLayout.LayoutParams(-1,dp(54)));
+        root.addView(button("Import playlist (.m3u8 / .m3u / .json)",v->pickPlaylist()),new LinearLayout.LayoutParams(-1,dp(54)));
         Button showCatalog = button("Browse all PTIV releases",v->{
             if (catalogContainer.getVisibility()==View.VISIBLE) {
                 catalogContainer.setVisibility(View.GONE);
@@ -267,6 +273,7 @@ public final class WatchActivity extends Activity {
             @Override public void afterTextChanged(Editable s){}
         });
         loadWatchCatalog();
+        loadPlaylists();
         songList = new LinearLayout(this);
         songList.setOrientation(LinearLayout.VERTICAL);
         songList.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -557,7 +564,7 @@ public final class WatchActivity extends Activity {
                     statusText.setText(rejected+" other watch recordings excluded. Only authorized P.T. Architech catalog titles may play.");
                 }
             }
-            if (player!=null)player.setQueue(songs);
+            if (player!=null)restoreQueue();
             libraryText.setText(songs.size()+" P.T. Architech tracks ready on watch");
             statusText.setText(songs.isEmpty() ?
                 "No authorized PTIV audio on watch. Transfer a catalog-matching MP3/M4A to Music/PTIV/, then rescan. Unrelated MP3s are excluded." :
@@ -648,6 +655,7 @@ public final class WatchActivity extends Activity {
                     statusText.setText("Watch player is connecting; wait a moment and try again.");
                     return;
                 }
+                chooseAllSongs();
                 player.setQueue(songs);
                 player.playIndex(target);
                 lyricTrackKey="";
@@ -666,6 +674,157 @@ public final class WatchActivity extends Activity {
             shown+" shown. NOT ON WATCH titles must be transferred before playback.");
     }
 
+    private void loadPlaylists() {
+        playlists.clear();
+        ArrayList<CatalogRow> hanukkah=new ArrayList<>();
+        String[][] entries={
+            {"Carnival (Intro)","The Theory"},{"Step in the Ring","Seven"},
+            {"Plastic Flamingo","2 Whales Singing to a Plastic Flamingo Poi Head"},
+            {"Funky Alien Jungle","Y3K"},{"Big Top Fever","The Theory"},
+            {"Coffee Stain Proof","Y3K"},{"Red Balloon Cartwheel","Seven"},
+            {"Circo Frenzy","The Theory"},{"Mango Moon","Seven"},{"Orbit Me Closer","The Theory"},
+            {"Red-Haired Dog","Seven"},{"Paper Sun Circuit","2 Whales Singing to a Plastic Flamingo Poi Head"},
+            {"Spark in the Air","Cartas Marcadas"},{"Bridge Arch Riot","Seven"},{"Que Linda La Vida!","Side B"}
+        };
+        for(String[] entry:entries)hanukkah.add(new CatalogRow(entry[0],entry[1],"published"));
+        playlists.put(HANUKKAH,hanukkah);
+        SharedPreferences prefs=getSharedPreferences("ptiv_named_playlists",MODE_PRIVATE);
+        try {
+            JSONObject saved=new JSONObject(prefs.getString("lists","{}"));
+            Iterator<String> names=saved.keys();
+            while(names.hasNext()) {
+                String name=names.next();
+                if(!HANUKKAH.equals(name))playlists.put(name,parsePlaylistRows(saved.getJSONArray(name)));
+            }
+        }catch(Exception e){statusText.setText("Saved playlist data could not be read; built-in set preserved.");}
+        selectedPlaylist=prefs.getString("selected","");
+        if(!playlists.containsKey(selectedPlaylist))selectedPlaylist="";
+    }
+    private ArrayList<CatalogRow> parsePlaylistRows(JSONArray rows) throws JSONException {
+        if(rows.length()<1||rows.length()>500)throw new JSONException("Playlist must contain 1–500 tracks");
+        ArrayList<CatalogRow> result=new ArrayList<>();
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i);
+            CatalogRow match=authorizedCatalogMatch(row.getString("title"),row.getString("album"));
+            if(match==null || !key(match.album).equals(key(row.getString("album"))))
+                throw new JSONException("Unknown or ambiguous catalog track at row "+(i+1));
+            result.add(match);
+        }
+        return result;
+    }
+    private void persistPlaylists() throws JSONException {
+        JSONObject saved=new JSONObject();
+        for(Map.Entry<String,ArrayList<CatalogRow>> entry:playlists.entrySet()){
+            if(HANUKKAH.equals(entry.getKey()))continue;
+            JSONArray rows=new JSONArray();
+            for(CatalogRow row:entry.getValue()){
+                JSONObject item=new JSONObject();
+                item.put("title",row.title);item.put("album",row.album);rows.put(item);
+            }
+            saved.put(entry.getKey(),rows);
+        }
+        getSharedPreferences("ptiv_named_playlists",MODE_PRIVATE).edit().putString("lists",saved.toString()).apply();
+    }
+    private ArrayList<PlaybackService.Track> resolvePlaylist(String name,ArrayList<String> missing) {
+        ArrayList<PlaybackService.Track> queue=new ArrayList<>();
+        ArrayList<CatalogRow> rows=playlists.get(name);
+        if(rows==null)return queue;
+        for(CatalogRow row:rows){
+            ArrayList<PlaybackService.Track> matches=new ArrayList<>();
+            for(PlaybackService.Track track:songs)
+                if(key(track.title).equals(key(row.title))&&key(track.album).equals(key(row.album)))matches.add(track);
+            if(matches.size()==1)queue.add(matches.get(0));
+            else missing.add(row.title+" — "+row.album+(matches.isEmpty()?" (not on watch)":" (multiple local copies; review)"));
+        }
+        return queue;
+    }
+    private void chooseAllSongs(){
+        selectedPlaylist="";
+        getSharedPreferences("ptiv_named_playlists",MODE_PRIVATE).edit().remove("selected").apply();
+    }
+    private void restoreQueue(){
+        if(player==null)return;
+        if(selectedPlaylist.isEmpty()){player.setQueue(songs);return;}
+        ArrayList<String> missing=new ArrayList<>();
+        ArrayList<PlaybackService.Track> queue=resolvePlaylist(selectedPlaylist,missing);
+        if(missing.isEmpty()&&!queue.isEmpty())player.setQueue(queue);
+        else {player.setQueue(Collections.emptyList());statusText.setText("Selected playlist incomplete; open Playlists for missing tracks.");}
+    }
+    private void showPlaylists(){
+        ArrayList<String> names=new ArrayList<>(playlists.keySet());
+        ArrayList<String> labels=new ArrayList<>();
+        for(String name:names){
+            ArrayList<String> missing=new ArrayList<>();
+            int available=resolvePlaylist(name,missing).size();
+            labels.add(name+" — "+available+"/"+playlists.get(name).size()+" on watch");
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("Named playlists")
+            .setItems(labels.toArray(new String[0]),(d,i)->showPlaylist(names.get(i)))
+            .setNegativeButton("Close",null).show();
+    }
+    private void showPlaylist(String name){
+        ArrayList<String> missing=new ArrayList<>();
+        ArrayList<PlaybackService.Track> queue=resolvePlaylist(name,missing);
+        long duration=0;for(PlaybackService.Track track:queue)duration+=track.duration;
+        String detail=queue.size()+"/"+playlists.get(name).size()+" ready · "+time(duration);
+        if(!missing.isEmpty()){
+            new android.app.AlertDialog.Builder(this).setTitle(name)
+                .setMessage(detail+"\nTransfer missing recordings with Galaxy Wearable or authorized ADB, then scan on-watch music. No tracks will be silently skipped.\n\n"+TextUtils.join("\n",missing))
+                .setPositiveButton("Rescan",(d,w)->requestOrScanAudio()).setNegativeButton("Close",null).show();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle(name).setMessage(detail+"\nPlay in playlist order, offline.")
+            .setPositiveButton("Play",(d,w)->{
+                if(player==null){statusText.setText("Player not connected.");return;}
+                selectedPlaylist=name;
+                getSharedPreferences("ptiv_named_playlists",MODE_PRIVATE).edit().putString("selected",name).apply();
+                player.setQueue(queue);player.setShuffle(false);player.setContinuous(true);player.playIndex(0);
+                lyricTrackKey="";updatePlaybackDisplay();
+                statusText.setText(name+" · "+queue.size()+" tracks");
+            }).setNegativeButton("Close",null).show();
+    }
+    private void pickPlaylist(){
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try{startActivityForResult(intent,PICK_PLAYLIST);}
+        catch(Exception e){statusText.setText("Watch file picker unavailable. Built-in playlist remains available.");}
+    }
+    private void importPlaylist(Uri uri){
+        try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            if(in==null)throw new IOException("No playlist input");
+            byte[] buffer=new byte[4096];int n;
+            while((n=in.read(buffer))!=-1){if(out.size()+n>256000)throw new IOException("Playlist too large");out.write(buffer,0,n);}
+            String input=out.toString("UTF-8").replaceFirst("^\\uFEFF","").trim();
+            String name;
+            ArrayList<CatalogRow> rows;
+            if(input.startsWith("{")){
+                JSONObject doc=new JSONObject(input);name=doc.getString("name").trim();
+                rows=parsePlaylistRows(doc.getJSONArray("tracks"));
+            }else if(input.startsWith("#EXTM3U")){
+                rows=new ArrayList<>();name="Imported playlist";
+                for(String line:input.split("\\r?\\n")){
+                    line=line.trim();
+                    if(line.startsWith("#PLAYLIST:"))name=line.substring(10).trim();
+                    if(!line.startsWith("#EXTINF:"))continue;
+                    int comma=line.indexOf(',');
+                    if(comma<0)throw new IOException("Missing track label");
+                    String title=line.substring(comma+1).trim();
+                    if(title.startsWith("P.T. Architech - "))title=title.substring("P.T. Architech - ".length());
+                    CatalogRow row=authorizedCatalogMatch(title,"");
+                    if(row==null)throw new IOException("Unknown or ambiguous title: "+title+"; use title/album JSON");
+                    rows.add(row);if(rows.size()>500)throw new IOException("Too many playlist tracks");
+                }
+                if(rows.isEmpty())throw new IOException("M3U must contain EXTINF track titles");
+            }else throw new IOException("Use M3U with EXTINF or named title/album JSON");
+            if(name.isEmpty()||name.length()>100)throw new IOException("Playlist name must be 1–100 characters");
+            String base=name;int suffix=2;
+            while(playlists.containsKey(name))name=base+" ("+(suffix++)+")";
+            if(playlists.size()>=100)throw new IOException("Playlist limit reached");
+            playlists.put(name,rows);
+            try{persistPlaylists();}catch(Exception e){playlists.remove(name);throw e;}
+            showPlaylist(name);
+        }catch(Exception e){statusText.setText("Playlist import failed: "+e.getMessage());}
+    }
+
     private void renderSongList() {
         if (songList==null)return;
         songList.removeAllViews();
@@ -676,6 +835,7 @@ public final class WatchActivity extends Activity {
             PlaybackService.Track item=songs.get(i);
             Button b=button((i+1)+". "+item.title,v->{
                 if (player==null){statusText.setText("Player connecting. Tap again in a moment.");return;}
+                chooseAllSongs();
                 player.setQueue(songs);
                 player.playIndex(index);
                 lyricTrackKey="";
@@ -735,6 +895,10 @@ public final class WatchActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if (request==PICK_PLAYLIST) {
+            if(result==RESULT_OK && data!=null && data.getData()!=null) importPlaylist(data.getData());
+            return;
+        }
         if (request!=PICK_LRC||result!=RESULT_OK||data==null||data.getData()==null)return;
         PlaybackService.Track track=player==null?null:player.currentTrack();
         if (track==null)return;
